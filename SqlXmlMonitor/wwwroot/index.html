@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XML Monitor — NF-e / NFC-e</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}
+
+/* ── Login ─────────────────────────────────────────────────────── */
+#loginScreen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+.login-card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:40px;width:100%;max-width:420px}
+.login-logo{text-align:center;margin-bottom:28px}
+.login-logo h1{font-size:22px;color:#f8fafc;font-weight:700}
+.login-logo p{font-size:13px;color:#94a3b8;margin-top:4px}
+.login-tabs{display:flex;gap:4px;background:#0f172a;border-radius:8px;padding:4px;margin-bottom:24px}
+.login-tab{flex:1;padding:8px;border:none;border-radius:6px;background:transparent;color:#94a3b8;cursor:pointer;font-size:14px;transition:.15s}
+.login-tab.active{background:#334155;color:#f1f5f9}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:13px;color:#94a3b8;margin-bottom:6px}
+.form-group input{width:100%;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#f1f5f9;font-size:14px;outline:none;transition:.15s}
+.form-group input:focus{border-color:#3b82f6}
+.btn-login{width:100%;padding:11px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;margin-top:4px;transition:.15s}
+.btn-login:hover{background:#2563eb}
+.login-error{color:#f87171;font-size:13px;text-align:center;margin-top:10px;min-height:20px}
+
+/* ── Painel principal ───────────────────────────────────────────── */
+#mainPanel{display:none;flex-direction:column;min-height:100vh}
+.top-bar{background:#1e293b;border-bottom:1px solid #334155;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+.top-bar h1{font-size:17px;color:#f8fafc;font-weight:700}
+.top-bar .user{display:flex;align-items:center;gap:12px;font-size:13px;color:#94a3b8}
+.btn-sm{padding:6px 14px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;cursor:pointer;font-size:13px;transition:.15s}
+.btn-sm:hover{background:#334155}
+.content{padding:24px;flex:1}
+
+/* ── Filtros ────────────────────────────────────────────────────── */
+.filter-bar{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;align-items:flex-end}
+.filter-group{display:flex;flex-direction:column;gap:4px}
+.filter-group label{font-size:12px;color:#94a3b8}
+.filter-group select,.filter-group input{padding:8px 10px;background:#1e293b;border:1px solid #334155;border-radius:8px;color:#f1f5f9;font-size:13px;outline:none}
+.btn-buscar{padding:9px 20px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;align-self:flex-end;transition:.15s}
+.btn-buscar:hover{background:#2563eb}
+.btn-zip{padding:9px 20px;background:#10b981;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;align-self:flex-end;transition:.15s;display:none}
+.btn-zip:hover{background:#059669}
+
+/* ── Tabela ─────────────────────────────────────────────────────── */
+.table-wrap{overflow-x:auto;background:#1e293b;border:1px solid #334155;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:11px 14px;text-align:left;color:#94a3b8;font-weight:600;border-bottom:1px solid #334155;white-space:nowrap;background:#162032}
+td{padding:10px 14px;border-bottom:1px solid #1e3a5f30;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#ffffff08}
+.chave-cell{font-family:monospace;font-size:12px;color:#7dd3fc;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-autorizado{background:#064e3b;color:#34d399}
+.badge-cancelado{background:#450a0a;color:#fca5a5}
+.badge-nfce{background:#1e3a5f;color:#7dd3fc}
+.badge-nfe{background:#2d1b69;color:#c4b5fd}
+.btn-dl{padding:5px 12px;background:#0f766e;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;white-space:nowrap;transition:.15s}
+.btn-dl:hover{background:#0d9488}
+.empty-msg{text-align:center;padding:48px;color:#64748b;font-size:14px}
+.pagination{display:flex;align-items:center;gap:8px;margin-top:16px;justify-content:center}
+.page-btn{padding:6px 14px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#94a3b8;cursor:pointer;font-size:13px;transition:.15s}
+.page-btn:hover{background:#334155}
+.page-btn.active{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.page-info{color:#64748b;font-size:13px}
+
+/* ── Painel Admin ───────────────────────────────────────────────── */
+#adminPanel{display:none;flex-direction:column;min-height:100vh}
+.admin-tabs-bar{display:flex;gap:4px;padding:16px 24px 0;background:#1e293b;border-bottom:1px solid #334155}
+.admin-tab-btn{padding:9px 18px;background:transparent;border:none;border-bottom:2px solid transparent;color:#94a3b8;cursor:pointer;font-size:14px;transition:.15s}
+.admin-tab-btn.active{border-color:#3b82f6;color:#f1f5f9}
+.admin-content{padding:24px;flex:1;max-width:900px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:20px;margin-bottom:20px}
+.card h3{font-size:15px;font-weight:700;color:#f1f5f9;margin-bottom:16px;border-bottom:1px solid #334155;padding-bottom:10px}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.form-row .form-group{margin-bottom:0;flex:1;min-width:140px}
+.btn-primary{padding:9px 18px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+.btn-primary:hover{background:#2563eb}
+.btn-danger{padding:7px 14px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;transition:.15s}
+.btn-danger:hover{background:#b91c1c}
+.btn-success{padding:7px 14px;background:#059669;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;transition:.15s}
+.btn-success:hover{background:#047857}
+.contato-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+.contato-item{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:12px 16px}
+.contato-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.contato-name{font-weight:600;color:#f1f5f9;font-size:14px}
+.contato-login{font-size:12px;color:#94a3b8}
+.contato-actions{display:flex;gap:6px}
+.clientes-list{margin-top:10px;padding-top:10px;border-top:1px solid #334155;display:none}
+.clientes-list.open{display:block}
+.cliente-chip{display:inline-flex;align-items:center;gap:6px;background:#1e3a5f;color:#7dd3fc;border-radius:20px;padding:4px 10px;font-size:12px;margin:3px}
+.cliente-chip button{background:none;border:none;color:#f87171;cursor:pointer;font-size:14px;line-height:1;padding:0}
+.cliente-select{padding:7px 10px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#f1f5f9;font-size:13px;margin-right:6px}
+.msg{padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:12px;display:none}
+.msg.ok{background:#064e3b;color:#34d399;display:block}
+.msg.err{background:#450a0a;color:#fca5a5;display:block}
+.msg.info{background:#1e3a5f;color:#7dd3fc;display:block}
+.config-row{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.config-row label{color:#94a3b8;font-size:13px;min-width:200px}
+.config-row input{padding:8px 10px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#f1f5f9;font-size:14px;width:100px;outline:none}
+.config-row input:focus{border-color:#3b82f6}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LOGIN                                                              -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">
+      <h1>XML Monitor</h1>
+      <p>NF-e / NFC-e</p>
+    </div>
+    <div class="login-tabs">
+      <button class="login-tab active" onclick="setLoginTab('contador',this)">Contador</button>
+      <button class="login-tab" onclick="setLoginTab('admin',this)">Administrador</button>
+    </div>
+    <div id="tabContador">
+      <div class="form-group">
+        <label>Login</label>
+        <input id="loginUser" type="text" placeholder="Seu login" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input id="loginSenha" type="password" placeholder="Sua senha" autocomplete="current-password">
+      </div>
+      <button class="btn-login" onclick="fazerLogin()">Entrar</button>
+    </div>
+    <div id="tabAdmin" style="display:none">
+      <div class="form-group">
+        <label>Senha de administrador</label>
+        <input id="adminSenha" type="password" placeholder="Senha admin" autocomplete="current-password">
+      </div>
+      <button class="btn-login" onclick="fazerLoginAdmin()">Entrar como Admin</button>
+    </div>
+    <div class="login-error" id="loginErro"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- PAINEL CONTADOR                                                    -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div id="mainPanel" style="display:none;flex-direction:column;min-height:100vh">
+  <div class="top-bar">
+    <h1>📄 XML Monitor — NF-e / NFC-e</h1>
+    <div class="user">
+      <span id="userNome"></span>
+      <button class="btn-sm" onclick="sair()">Sair</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="filter-bar">
+      <div class="filter-group">
+        <label>Ano</label>
+        <select id="filtAno"></select>
+      </div>
+      <div class="filter-group">
+        <label>Mês</label>
+        <select id="filtMes">
+          <option value="">Todos</option>
+          <option value="1">Janeiro</option><option value="2">Fevereiro</option>
+          <option value="3">Março</option><option value="4">Abril</option>
+          <option value="5">Maio</option><option value="6">Junho</option>
+          <option value="7">Julho</option><option value="8">Agosto</option>
+          <option value="9">Setembro</option><option value="10">Outubro</option>
+          <option value="11">Novembro</option><option value="12">Dezembro</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Tipo</label>
+        <select id="filtTipo">
+          <option value="">Todos</option>
+          <option value="NFC-e">NFC-e</option>
+          <option value="NF-e">NF-e</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Status</label>
+        <select id="filtStatus">
+          <option value="">Todos</option>
+          <option value="Autorizado">Autorizado</option>
+          <option value="Cancelado">Cancelado</option>
+        </select>
+      </div>
+      <button class="btn-buscar" onclick="buscar(1)">Buscar</button>
+      <button class="btn-zip" id="btnZip" onclick="baixarZip()">⬇ Baixar Selecionados</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="chkAll" onchange="toggleAll(this)"></th>
+            <th>Chave</th>
+            <th>Nº</th>
+            <th>Data</th>
+            <th>Tipo</th>
+            <th>Status</th>
+            <th>Cliente</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="xmlTabela"></tbody>
+      </table>
+      <div id="emptyMsg" class="empty-msg" style="display:none">Nenhum XML encontrado para os filtros selecionados.</div>
+    </div>
+    <div class="pagination" id="pagination"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- PAINEL ADMIN                                                       -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div id="adminPanel" style="display:none;flex-direction:column;min-height:100vh">
+  <div class="top-bar">
+    <h1>⚙ XML Monitor — Administração</h1>
+    <div class="user">
+      <span>Administrador</span>
+      <button class="btn-sm" onclick="sair()">Sair</button>
+    </div>
+  </div>
+  <div class="admin-tabs-bar">
+    <button class="admin-tab-btn active" onclick="showAdminTab('contatos',this)">Contadores</button>
+    <button class="admin-tab-btn" onclick="showAdminTab('config',this)">Configuração</button>
+  </div>
+
+  <!-- Tab Contadores -->
+  <div class="admin-content" id="tabContatos">
+    <div class="card">
+      <h3>Novo Contador</h3>
+      <div id="msgNovoContato" class="msg"></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Login</label>
+          <input id="novoLogin" type="text" placeholder="login único">
+        </div>
+        <div class="form-group">
+          <label>Nome</label>
+          <input id="novoNome" type="text" placeholder="nome do contador">
+        </div>
+        <div class="form-group">
+          <label>Senha inicial</label>
+          <input id="novaSenha" type="password" placeholder="senha">
+        </div>
+        <button class="btn-primary" style="align-self:flex-end" onclick="criarContato()">Criar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Contadores cadastrados</h3>
+      <div id="msgContatos" class="msg"></div>
+      <ul class="contato-list" id="listaContatos"></ul>
+    </div>
+  </div>
+
+  <!-- Tab Configuração -->
+  <div class="admin-content" id="tabConfig" style="display:none">
+    <div class="card">
+      <h3>Configuração do Serviço</h3>
+      <div id="msgConfig" class="msg"></div>
+      <div class="config-row">
+        <label>Intervalo de sincronização XML (min):</label>
+        <input id="cfgInterval" type="number" min="1" max="1440" value="15">
+      </div>
+      <button class="btn-primary" onclick="salvarConfig()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';  // mesmo domínio
+let _token = '';
+let _isAdmin = false;
+let _paginaAtual = 1;
+let _totalPaginas = 1;
+let _clientesAdmin = [];
+
+// ── Login ─────────────────────────────────────────────────────────────────
+function setLoginTab(tab, btn) {
+  document.querySelectorAll('.login-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tabContador').style.display = tab === 'contador' ? '' : 'none';
+  document.getElementById('tabAdmin').style.display    = tab === 'admin'    ? '' : 'none';
+  document.getElementById('loginErro').textContent = '';
+}
+
+async function fazerLogin() {
+  const login = document.getElementById('loginUser').value.trim();
+  const senha = document.getElementById('loginSenha').value;
+  document.getElementById('loginErro').textContent = '';
+  try {
+    const r = await fetch(`${API}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login, senha })
+    });
+    if (!r.ok) { document.getElementById('loginErro').textContent = 'Login ou senha inválidos.'; return; }
+    const d = await r.json();
+    _token = d.token;
+    _isAdmin = false;
+    document.getElementById('userNome').textContent = d.nome || login;
+    mostrarPainel();
+  } catch { document.getElementById('loginErro').textContent = 'Erro de conexão.'; }
+}
+
+async function fazerLoginAdmin() {
+  const senha = document.getElementById('adminSenha').value;
+  document.getElementById('loginErro').textContent = '';
+  try {
+    const r = await fetch(`${API}/api/auth/admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senha })
+    });
+    if (!r.ok) { document.getElementById('loginErro').textContent = 'Senha de administrador inválida.'; return; }
+    const d = await r.json();
+    _token = d.token;
+    _isAdmin = true;
+    sessionStorage.setItem('adminPw', senha);  // salva para uso nas chamadas admin
+    mostrarPainelAdmin();
+  } catch { document.getElementById('loginErro').textContent = 'Erro de conexão.'; }
+}
+
+function sair() {
+  _token = ''; _isAdmin = false;
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('mainPanel').style.display = 'none';
+  document.getElementById('adminPanel').style.display = 'none';
+  document.getElementById('loginSenha').value = '';
+  document.getElementById('adminSenha').value = '';
+  document.getElementById('loginErro').textContent = '';
+}
+
+function mostrarPainel() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainPanel').style.display = 'flex';
+  document.getElementById('adminPanel').style.display = 'none';
+  preencherFiltroAnos();
+  buscar(1);
+}
+
+function mostrarPainelAdmin() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainPanel').style.display = 'none';
+  document.getElementById('adminPanel').style.display = 'flex';
+  carregarContatos();
+  carregarConfig();
+  carregarClientesAdmin();
+}
+
+// ── Filtros e busca ───────────────────────────────────────────────────────
+function preencherFiltroAnos() {
+  const sel = document.getElementById('filtAno');
+  sel.innerHTML = '<option value="">Todos</option>';
+  const anoAtual = new Date().getFullYear();
+  for (let a = anoAtual; a >= anoAtual - 3; a--) {
+    const o = document.createElement('option');
+    o.value = a; o.textContent = a;
+    if (a === anoAtual) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+async function buscar(pag) {
+  _paginaAtual = pag;
+  const ano    = document.getElementById('filtAno').value;
+  const mes    = document.getElementById('filtMes').value;
+  const tipo   = document.getElementById('filtTipo').value;
+  const status = document.getElementById('filtStatus').value;
+
+  let qs = `?pagina=${pag}`;
+  if (ano)    qs += `&ano=${ano}`;
+  if (mes)    qs += `&mes=${mes}`;
+  if (tipo)   qs += `&tipo=${encodeURIComponent(tipo)}`;
+  if (status) qs += `&status=${encodeURIComponent(status)}`;
+
+  document.getElementById('xmlTabela').innerHTML =
+    `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:32px">Carregando...</td></tr>`;
+  document.getElementById('emptyMsg').style.display = 'none';
+
+  try {
+    const r = await fetch(`${API}/api/xmls${qs}`, {
+      headers: { 'Authorization': `Bearer ${_token}` }
+    });
+    if (!r.ok) { if (r.status === 401) sair(); return; }
+    const d = await r.json();
+    _totalPaginas = d.paginas || 1;
+    renderTabela(d.items || [], d.total);
+    renderPaginacao(d.total);
+  } catch { document.getElementById('xmlTabela').innerHTML = ''; }
+}
+
+function renderTabela(items, total) {
+  const tbody = document.getElementById('xmlTabela');
+  const empty = document.getElementById('emptyMsg');
+  if (!items.length) { tbody.innerHTML = ''; empty.style.display = 'block'; renderPaginacao(0); return; }
+  empty.style.display = 'none';
+  tbody.innerHTML = items.map(r => {
+    const chaveShort = r.chave ? `${r.chave.substring(0,10)}...${r.chave.substring(r.chave.length-6)}` : '';
+    const dataFmt    = r.dataEmissao ? r.dataEmissao.substring(0,10).split('-').reverse().join('/') : '-';
+    const badgeSt    = r.status === 'Cancelado'
+      ? '<span class="badge badge-cancelado">Cancelado</span>'
+      : '<span class="badge badge-autorizado">Autorizado</span>';
+    const badgeTipo  = r.tipo === 'NFC-e'
+      ? '<span class="badge badge-nfce">NFC-e</span>'
+      : '<span class="badge badge-nfe">NF-e</span>';
+    return `<tr>
+      <td><input type="checkbox" class="chk-xml" value="${r.chave}" onchange="atualizarBtnZip()"></td>
+      <td class="chave-cell" title="${r.chave}">${chaveShort}</td>
+      <td>${r.numero ?? '-'}</td>
+      <td>${dataFmt}</td>
+      <td>${badgeTipo}</td>
+      <td>${badgeSt}</td>
+      <td style="font-size:12px;color:#94a3b8">${r.clienteNome || r.clienteCNPJ || '-'}</td>
+      <td><button class="btn-dl" onclick="baixarXml('${r.chave}')">⬇ XML</button></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('chkAll').checked = false;
+  document.getElementById('btnZip').style.display = 'none';
+}
+
+function renderPaginacao(total) {
+  const pag  = document.getElementById('pagination');
+  if (_totalPaginas <= 1) { pag.innerHTML = `<span class="page-info">${total} registro(s)</span>`; return; }
+  let html = `<span class="page-info">${total} registros</span>`;
+  if (_paginaAtual > 1) html += `<button class="page-btn" onclick="buscar(${_paginaAtual-1})">‹</button>`;
+  const start = Math.max(1, _paginaAtual - 2);
+  const end   = Math.min(_totalPaginas, _paginaAtual + 2);
+  for (let i = start; i <= end; i++)
+    html += `<button class="page-btn ${i===_paginaAtual?'active':''}" onclick="buscar(${i})">${i}</button>`;
+  if (_paginaAtual < _totalPaginas) html += `<button class="page-btn" onclick="buscar(${_paginaAtual+1})">›</button>`;
+  pag.innerHTML = html;
+}
+
+// ── Download ──────────────────────────────────────────────────────────────
+function toggleAll(chk) {
+  document.querySelectorAll('.chk-xml').forEach(c => c.checked = chk.checked);
+  atualizarBtnZip();
+}
+
+function atualizarBtnZip() {
+  const sel = document.querySelectorAll('.chk-xml:checked').length;
+  document.getElementById('btnZip').style.display = sel > 1 ? 'inline-block' : 'none';
+}
+
+async function baixarXml(chave) {
+  const r = await fetch(`${API}/api/xmls/${chave}/download`, {
+    headers: { 'Authorization': `Bearer ${_token}` }
+  });
+  if (!r.ok) return;
+  const blob = await r.blob();
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = `xml_${chave}.xml`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function baixarZip() {
+  const chaves = Array.from(document.querySelectorAll('.chk-xml:checked')).map(c => c.value);
+  if (!chaves.length) return;
+  const r = await fetch(`${API}/api/xmls/download`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chaves })
+  });
+  if (!r.ok) return;
+  const blob = await r.blob();
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = `xmls_${new Date().toISOString().substring(0,10)}.zip`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Admin — tabs ──────────────────────────────────────────────────────────
+function showAdminTab(tab, btn) {
+  document.querySelectorAll('.admin-tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tabContatos').style.display = tab === 'contatos' ? '' : 'none';
+  document.getElementById('tabConfig').style.display   = tab === 'config'   ? '' : 'none';
+}
+
+// ── Admin — contadores ────────────────────────────────────────────────────
+async function carregarClientesAdmin() {
+  try {
+    const r = await fetch(`${API}/api/admin/clientes`, { headers: { 'X-Admin-Password': _token.split('.')[1] ? atob(_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/') + '==').includes('"admin":true') ? '' : '' : '', 'Authorization': `Bearer ${_token}` } });
+    // admin usa o bearer token também
+  } catch {}
+  // carrega usando header admin via token embutido
+  const r2 = await fetch(`${API}/api/admin/clientes`, { headers: { 'X-Admin-Password': document.getElementById('adminSenha')?.value || sessionStorage.getItem('adminPw') || '' } });
+  if (r2.ok) _clientesAdmin = await r2.json();
+}
+
+async function carregarContatos() {
+  const pw  = sessionStorage.getItem('adminPw') || '';
+  const r   = await fetch(`${API}/api/admin/contatos`, { headers: { 'X-Admin-Password': pw } });
+  if (!r.ok) return;
+  const list = await r.json();
+  const ul   = document.getElementById('listaContatos');
+  if (!list.length) { ul.innerHTML = '<li style="color:#64748b;font-size:13px;padding:8px">Nenhum contador cadastrado.</li>'; return; }
+  ul.innerHTML = list.map(c => `
+    <li class="contato-item" id="ci_${c.id}">
+      <div class="contato-header">
+        <div>
+          <span class="contato-name">${c.nome || c.login}</span>
+          <span class="contato-login"> · @${c.login} · ${c.clientes} cliente(s)</span>
+        </div>
+        <div class="contato-actions">
+          <button class="btn-sm" onclick="toggleClientes(${c.id})">Clientes</button>
+          <button class="btn-danger" onclick="deletarContato(${c.id})">Excluir</button>
+        </div>
+      </div>
+      <div class="clientes-list" id="cl_${c.id}">
+        <div id="chips_${c.id}"></div>
+        <div style="margin-top:8px">
+          <select class="cliente-select" id="selCliente_${c.id}">
+            <option value="">-- selecionar cliente --</option>
+            ${_clientesAdmin.map(cl => `<option value="${cl.cnpj}">${cl.nome || cl.cnpj} (${cl.cnpj})</option>`).join('')}
+          </select>
+          <button class="btn-success" onclick="vincularCliente(${c.id})">Vincular</button>
+        </div>
+      </div>
+    </li>`).join('');
+}
+
+function toggleClientes(id) {
+  const el = document.getElementById(`cl_${id}`);
+  if (!el.classList.contains('open')) { carregarClientesContato(id); }
+  el.classList.toggle('open');
+}
+
+async function carregarClientesContato(id) {
+  const pw = sessionStorage.getItem('adminPw') || '';
+  const r  = await fetch(`${API}/api/admin/contatos/${id}/clientes`, { headers: { 'X-Admin-Password': pw } });
+  if (!r.ok) return;
+  const list = await r.json();
+  document.getElementById(`chips_${id}`).innerHTML = list.map(cl =>
+    `<span class="cliente-chip">${cl.nome || cl.clienteCNPJ} <button onclick="desvincularCliente(${id},'${cl.clienteCNPJ}')">×</button></span>`
+  ).join('') || '<span style="color:#64748b;font-size:12px">Nenhum cliente vinculado.</span>';
+}
+
+async function vincularCliente(id) {
+  const cnpj = document.getElementById(`selCliente_${id}`).value;
+  if (!cnpj) return;
+  const pw = sessionStorage.getItem('adminPw') || '';
+  await fetch(`${API}/api/admin/contatos/${id}/clientes`, {
+    method: 'POST', headers: { 'X-Admin-Password': pw, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clienteCnpj: cnpj })
+  });
+  carregarClientesContato(id);
+  carregarContatos();
+}
+
+async function desvincularCliente(id, cnpj) {
+  const pw = sessionStorage.getItem('adminPw') || '';
+  await fetch(`${API}/api/admin/contatos/${id}/clientes/${cnpj}`, {
+    method: 'DELETE', headers: { 'X-Admin-Password': pw }
+  });
+  carregarClientesContato(id);
+  carregarContatos();
+}
+
+async function criarContato() {
+  const login = document.getElementById('novoLogin').value.trim();
+  const nome  = document.getElementById('novoNome').value.trim();
+  const senha = document.getElementById('novaSenha').value;
+  const msg   = document.getElementById('msgNovoContato');
+  if (!login || !senha) { showMsg(msg, 'Login e senha são obrigatórios.', 'err'); return; }
+  const pw = sessionStorage.getItem('adminPw') || '';
+  const r  = await fetch(`${API}/api/admin/contatos`, {
+    method: 'POST', headers: { 'X-Admin-Password': pw, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login, nome, senha })
+  });
+  if (r.ok) {
+    showMsg(msg, `Contador "@${login}" criado com sucesso.`, 'ok');
+    document.getElementById('novoLogin').value = '';
+    document.getElementById('novoNome').value  = '';
+    document.getElementById('novaSenha').value = '';
+    carregarContatos();
+  } else {
+    const d = await r.json().catch(() => ({}));
+    showMsg(msg, `Erro: ${d.detail || r.status}`, 'err');
+  }
+}
+
+async function deletarContato(id) {
+  if (!confirm('Excluir este contador? O acesso será removido.')) return;
+  const pw = sessionStorage.getItem('adminPw') || '';
+  await fetch(`${API}/api/admin/contatos/${id}`, {
+    method: 'DELETE', headers: { 'X-Admin-Password': pw }
+  });
+  carregarContatos();
+}
+
+// ── Admin — config ────────────────────────────────────────────────────────
+async function carregarConfig() {
+  const pw = sessionStorage.getItem('adminPw') || '';
+  const r  = await fetch(`${API}/api/admin/config`, { headers: { 'X-Admin-Password': pw } });
+  if (r.ok) {
+    const d = await r.json();
+    document.getElementById('cfgInterval').value = d.xmlSyncIntervalMinutos || 15;
+  }
+}
+
+async function salvarConfig() {
+  const interval = parseInt(document.getElementById('cfgInterval').value) || 15;
+  const msg      = document.getElementById('msgConfig');
+  const pw       = sessionStorage.getItem('adminPw') || '';
+  const r = await fetch(`${API}/api/admin/config`, {
+    method: 'PUT', headers: { 'X-Admin-Password': pw, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ xmlSyncIntervalMinutos: interval })
+  });
+  if (r.ok) showMsg(msg, 'Configuração salva. Motores respeitarão o novo intervalo.', 'ok');
+  else showMsg(msg, 'Erro ao salvar.', 'err');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function showMsg(el, txt, tipo) {
+  el.className = `msg ${tipo}`;
+  el.textContent = txt;
+  setTimeout(() => { el.style.display = 'none'; el.className = 'msg'; }, 5000);
+}
+
+// Salva senha do admin no sessionStorage para uso nas requisições
+document.getElementById('adminSenha').addEventListener('change', function() {
+  sessionStorage.setItem('adminPw', this.value);
+});
+
+// Enter para login
+document.getElementById('loginSenha').addEventListener('keydown', e => e.key === 'Enter' && fazerLogin());
+document.getElementById('loginUser').addEventListener('keydown', e => e.key === 'Enter' && fazerLogin());
+document.getElementById('adminSenha').addEventListener('keydown', e => e.key === 'Enter' && fazerLoginAdmin());
+</script>
+</body>
+</html>

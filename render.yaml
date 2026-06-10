@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: sqlxmlmonitor
+    env: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sqlxmlmonitor-db
+          property: connectionString
+      - key: XML_API_KEY
+        generateValue: true
+      - key: XML_ADMIN_PW
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: sqlxmlmonitor-db
+    plan: free
