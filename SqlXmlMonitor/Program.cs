@@ -51,7 +51,7 @@ string CriarJwt(int contatoId, string login, bool isAdmin)
         admin = isAdmin,
         exp   = DateTimeOffset.UtcNow.AddHours(24).ToUnixTimeSeconds()
     }));
-    var sig = Base64Url(HMACSHA256.HashData(
+    var sig = Base64UrlB(HMACSHA256.HashData(
         Encoding.UTF8.GetBytes(jwtSecret),
         Encoding.UTF8.GetBytes($"{header}.{payload}")));
     return $"{header}.{payload}.{sig}";
@@ -61,7 +61,7 @@ static string Base64Url(string s) =>
     Convert.ToBase64String(Encoding.UTF8.GetBytes(s))
         .Replace('+','-').Replace('/','_').TrimEnd('=');
 
-static string Base64Url(byte[] b) =>
+static string Base64UrlB(byte[] b) =>
     Convert.ToBase64String(b).Replace('+','-').Replace('/','_').TrimEnd('=');
 
 (int? contatoId, bool isAdmin) ValidarJwt(string token)
@@ -70,7 +70,7 @@ static string Base64Url(byte[] b) =>
     {
         var parts = token.Split('.');
         if (parts.Length != 3) return (null, false);
-        var sig = Base64Url(HMACSHA256.HashData(
+        var sig = Base64UrlB(HMACSHA256.HashData(
             Encoding.UTF8.GetBytes(jwtSecret),
             Encoding.UTF8.GetBytes($"{parts[0]}.{parts[1]}")));
         if (sig != parts[2]) return (null, false);
@@ -147,9 +147,11 @@ await using (var conn = new NpgsqlConnection(connStr))
         CREATE TABLE IF NOT EXISTS ""AdminConfig"" (
             ""Id""                     INTEGER PRIMARY KEY DEFAULT 1,
             ""XmlSyncIntervalMinutos"" INTEGER NOT NULL DEFAULT 15,
+            ""RetencaoDias""           INTEGER NOT NULL DEFAULT 15,
             ""UpdatedAt""              TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         INSERT INTO ""AdminConfig"" (""Id"") VALUES (1) ON CONFLICT DO NOTHING;
+        ALTER TABLE ""AdminConfig"" ADD COLUMN IF NOT EXISTS ""RetencaoDias"" INTEGER NOT NULL DEFAULT 15;
     ");
 }
 
@@ -195,18 +197,21 @@ app.MapPost("/api/xml", async (HttpContext ctx) =>
 });
 
 // ════════════════════════════════════════════════════════════════════════════
-// GET /api/admin/config — motor busca intervalo remoto (X-Xml-Api-Key)
+// GET /api/admin/config — motor busca intervalo e retencao remotos (X-Xml-Api-Key)
 // ════════════════════════════════════════════════════════════════════════════
 app.MapGet("/api/admin/config", async (HttpContext ctx) =>
 {
     if (!AuthXmlKey(ctx) && !AuthAdmin(ctx)) return Results.Unauthorized();
     await using var conn = new NpgsqlConnection(connStr);
-    var interval = await conn.ExecuteScalarAsync<int>(
-        @"SELECT ""XmlSyncIntervalMinutos"" FROM ""AdminConfig"" WHERE ""Id"" = 1");
-    return Results.Ok(new { xmlSyncIntervalMinutos = interval });
+    var row = await conn.QueryFirstOrDefaultAsync(
+        @"SELECT ""XmlSyncIntervalMinutos"", ""RetencaoDias"" FROM ""AdminConfig"" WHERE ""Id"" = 1");
+    return Results.Ok(new {
+        xmlSyncIntervalMinutos = (int)(row?.XmlSyncIntervalMinutos ?? 15),
+        retencaoDias           = (int)(row?.RetencaoDias ?? 15)
+    });
 });
 
-// PUT /api/admin/config — admin altera intervalo
+// PUT /api/admin/config — admin altera intervalo e retenção
 app.MapPut("/api/admin/config", async (HttpContext ctx) =>
 {
     if (!AuthAdmin(ctx)) return Results.Unauthorized();
@@ -214,8 +219,12 @@ app.MapPut("/api/admin/config", async (HttpContext ctx) =>
     if (body is null) return Results.BadRequest();
     await using var conn = new NpgsqlConnection(connStr);
     await conn.ExecuteAsync(
-        @"UPDATE ""AdminConfig"" SET ""XmlSyncIntervalMinutos"" = @i, ""UpdatedAt"" = NOW() WHERE ""Id"" = 1",
-        new { i = body.XmlSyncIntervalMinutos });
+        @"UPDATE ""AdminConfig"" SET
+            ""XmlSyncIntervalMinutos"" = @i,
+            ""RetencaoDias""           = @r,
+            ""UpdatedAt""              = NOW()
+          WHERE ""Id"" = 1",
+        new { i = body.XmlSyncIntervalMinutos, r = body.RetencaoDias });
     return Results.Ok(new { ok = true });
 });
 
@@ -487,6 +496,29 @@ app.MapGet("/api/admin/clientes", async (HttpContext ctx) =>
     return Results.Ok(rows);
 });
 
+// ════════════════════════════════════════════════════════════════════════════
+// Background cleanup — apaga XMLs mais antigos que RetencaoDias (1× por dia)
+// ════════════════════════════════════════════════════════════════════════════
+_ = Task.Run(async () =>
+{
+    await Task.Delay(TimeSpan.FromMinutes(5)); // aguarda app inicializar
+    while (true)
+    {
+        try
+        {
+            await using var conn = new NpgsqlConnection(connStr);
+            var dias = await conn.ExecuteScalarAsync<int>(
+                @"SELECT ""RetencaoDias"" FROM ""AdminConfig"" WHERE ""Id"" = 1");
+            if (dias > 0)
+                await conn.ExecuteAsync(
+                    @"DELETE FROM ""Xmls"" WHERE ""AtualizadoEm"" < NOW() - (@d || ' days')::INTERVAL",
+                    new { d = dias });
+        }
+        catch { /* falha silenciosa */ }
+        await Task.Delay(TimeSpan.FromHours(24));
+    }
+});
+
 app.Run();
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
@@ -497,7 +529,7 @@ record XmlPayload(
 
 record LoginPayload(string? Login, string? Senha);
 record AdminLoginPayload(string? Senha);
-record AdminConfigPayload(int XmlSyncIntervalMinutos);
+record AdminConfigPayload(int XmlSyncIntervalMinutos, int RetencaoDias = 15);
 record NovoContatoPayload(string? Login, string? Senha, string? Nome);
 record AlterarSenhaPayload(string? Senha);
 record VincularClientePayload(string? ClienteCnpj);
